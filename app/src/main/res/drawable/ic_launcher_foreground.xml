@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Four-point Genshin-inspired wish star in Luxin Gold -->
+    <path
+        android:fillColor="#D3BC8E"
+        android:pathData="M54,22 L61,47 L86,54 L61,61 L54,86 L47,61 L22,54 L47,47 Z" />
+    <path
+        android:fillColor="#ECE5D8"
+        android:pathData="M54,34 L57.5,50.5 L74,54 L57.5,57.5 L54,74 L50.5,57.5 L34,54 L50.5,50.5 Z" />
+    <path
+        android:fillColor="#D3BC8E"
+        android:pathData="M77,27 L79,33 L85,35 L79,37 L77,43 L75,37 L69,35 L75,33 Z" />
+</vector>
