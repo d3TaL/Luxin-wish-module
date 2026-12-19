@@ -231,7 +231,7 @@ class AdbForegroundService : Service() {
                                 )
                             }
                             is AdbPhase.WaitingForWishHistory -> {
-                                if (phase.linesScanned == 0) {
+                                if (phase.candidateLines == 0) {
                                     notificationManager.notify(
                                         NOTIFICATION_ID,
                                         buildSimpleNotification(
@@ -285,6 +285,12 @@ class AdbForegroundService : Service() {
     private fun stopAllWork(resetToIdle: Boolean) {
         activeJob?.cancel()
         activeJob = null
+        // Close only the previously active stream so any blocked readLine() unblocks immediately
+        // without racing against a newly started session.
+        val detachedStream = WirelessAdbClient.detachActiveStream()
+        if (detachedStream != null) {
+            Thread { runCatching { detachedStream.close() } }.start()
+        }
         stopMdnsAndLock()
         currentPairingEndpoint = null
         if (resetToIdle) {

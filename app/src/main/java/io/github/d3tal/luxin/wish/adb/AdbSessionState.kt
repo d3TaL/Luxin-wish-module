@@ -21,7 +21,8 @@ sealed interface AdbPhase {
     data object ScanningExistingLogs : AdbPhase
     data class WaitingForWishHistory(
         val endpoint: AdbEndpoint?,
-        val linesScanned: Int
+        val candidateLines: Int,
+        val startedAtMs: Long = System.currentTimeMillis()
     ) : AdbPhase
     data class Captured(
         val parsed: ParsedWishUrl,

@@ -501,6 +501,7 @@ private fun describeActivePhase(phase: AdbPhase): Pair<String, String> = when (p
     AdbPhase.ScanningExistingLogs ->
         "Проверка буфера logcat…" to "Ищем недавно открытую ссылку истории молитв"
     is AdbPhase.WaitingForWishHistory ->
-        "Ждём Историю молитв в игре…" to "Откройте Молитвы → История в Genshin Impact (проверено строк: ${phase.linesScanned})"
+        "Ждём Историю молитв в игре…" to
+            "Откройте Молитвы → История в Genshin Impact (событий WebView: ${phase.candidateLines})"
     else -> "Выполнение…" to ""
 }
