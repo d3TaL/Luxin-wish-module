@@ -3,6 +3,7 @@ package io.github.d3tal.luxin.wish.adb
 import android.content.Context
 import io.github.d3tal.luxin.wish.parser.ParsedWishUrl
 import io.github.d3tal.luxin.wish.parser.WishUrlParser
+import io.github.d3tal.luxin.wish.settings.ModulePrefsStore
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.AdbStream
@@ -75,6 +76,91 @@ object WirelessAdbClient {
             DiagnosticLogStore.log(TAG, "Сопряжение с $cleanHost:$port успешно завершено")
         }.onFailure { err ->
             DiagnosticLogStore.log(TAG, "Ошибка сопряжения: ${err.javaClass.simpleName}: ${err.message}")
+        }
+    }
+
+    suspend fun grantReadLogsPermission(
+        context: Context,
+        manualHost: String? = null,
+        manualPort: Int? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val manager = LuxinAdbConnectionManager.getInstance(context)
+        var cmdStream: AdbStream? = null
+
+        runCatching {
+            runCatching { activeStreamRef.getAndSet(null)?.close() }
+            runCatching { manager.disconnect() }
+
+            if (manualPort != null && manualPort in 1..65535) {
+                val host = manualHost?.trim()?.ifEmpty { "127.0.0.1" } ?: "127.0.0.1"
+                DiagnosticLogStore.log(TAG, "Подключение к $host:$manualPort для выдачи READ_LOGS…")
+                val ok = manager.connect(host, manualPort)
+                if (!ok && !manager.isConnected) {
+                    throw IOException("Не удалось подключиться к $host:$manualPort.")
+                }
+            } else {
+                DiagnosticLogStore.log(TAG, "Поиск _adb-tls-connect._tcp для выдачи READ_LOGS…")
+                val ok = manager.connectTls(context.applicationContext, CONNECT_MDNS_TIMEOUT_MS)
+                if (!ok && !manager.isConnected) {
+                    throw IOException("Не удалось подключиться к Отладке по Wi-Fi.")
+                }
+            }
+
+            LuxinAdbConnectionManager.setPairedFlag(context, true)
+            AdbSessionRepository.setPaired(true)
+
+            val pkg = context.packageName
+            val cmd = "shell:pm grant $pkg android.permission.READ_LOGS 2>&1; echo $EOF_SENTINEL"
+            DiagnosticLogStore.log(TAG, "Выполнение: pm grant $pkg android.permission.READ_LOGS")
+
+            val stream = manager.openStream(cmd)
+            cmdStream = stream
+            activeStreamRef.set(stream)
+
+            val outputLines = mutableListOf<String>()
+            coroutineScope {
+                val watchdog = launch {
+                    delay(EXISTING_DUMP_TIMEOUT_MS)
+                    runCatching { stream.close() }
+                }
+                try {
+                    BufferedReader(InputStreamReader(stream.openInputStream(), StandardCharsets.UTF_8)).use { reader ->
+                        while (currentCoroutineContext().isActive) {
+                            val line = try {
+                                reader.readLine()
+                            } catch (e: IOException) {
+                                if (e.message?.contains("Stream closed", ignoreCase = true) == true) null else throw e
+                            } ?: break
+                            if (line.contains(EOF_SENTINEL)) break
+                            val trimmed = line.trim()
+                            if (trimmed.isNotEmpty()) {
+                                outputLines.add(trimmed)
+                                DiagnosticLogStore.log(TAG, "pm grant: $trimmed")
+                            }
+                        }
+                    }
+                } finally {
+                    watchdog.cancel()
+                }
+            }
+
+            val granted = ModulePrefsStore.checkReadLogsPermission(context)
+            if (!granted) {
+                val detail = outputLines.joinToString("; ").takeIf { it.isNotBlank() }
+                    ?: "Система не подтвердила выдачу READ_LOGS."
+                throw IOException("Не удалось выдать READ_LOGS: $detail")
+            }
+
+            ModulePrefsStore.setReadWithoutAdbEnabled(context, true)
+            DiagnosticLogStore.log(TAG, "Разрешение READ_LOGS успешно выдано, чтение без ADB активировано")
+        }.onFailure { err ->
+            DiagnosticLogStore.log(TAG, "Ошибка активации READ_LOGS: ${err.javaClass.simpleName}: ${err.message}")
+        }.also {
+            if (cmdStream != null) {
+                activeStreamRef.compareAndSet(cmdStream, null)
+                runCatching { cmdStream?.close() }
+            }
+            runCatching { manager.disconnect() }
         }
     }
 

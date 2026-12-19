@@ -24,6 +24,7 @@ object LuxinWishContract {
     // Incoming extras from Luxin
     const val EXTRA_PROTOCOL_VERSION = "luxin.extra.PROTOCOL_VERSION"
     const val EXTRA_DARK_THEME = "luxin.extra.DARK_THEME"
+    const val EXTRA_AUTO_CAPTURE = "luxin.extra.AUTO_CAPTURE"
 
     // Outgoing result extras to Luxin
     const val EXTRA_WISH_URL = "luxin.extra.WISH_URL"
@@ -38,6 +39,7 @@ object LuxinWishContract {
     const val EXTRA_CAPTURED_AT_MS = "luxin.extra.CAPTURED_AT_MS"
 
     const val SOURCE_WIRELESS_ADB = "wireless_adb"
+    const val SOURCE_LOCAL_LOGCAT = "local_logcat"
     const val SOURCE_MANUAL = "manual"
 
     fun isLuxinAction(action: String?): Boolean = action == ACTION_FETCH_WISH_URL

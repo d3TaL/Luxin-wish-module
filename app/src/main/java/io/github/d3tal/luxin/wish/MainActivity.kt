@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.d3tal.luxin.wish.adb.AdbForegroundService
@@ -19,12 +20,15 @@ import io.github.d3tal.luxin.wish.adb.DiagnosticLogStore
 import io.github.d3tal.luxin.wish.adb.LuxinAdbConnectionManager
 import io.github.d3tal.luxin.wish.contract.LuxinWishContract
 import io.github.d3tal.luxin.wish.parser.ParsedWishUrl
+import io.github.d3tal.luxin.wish.settings.ModulePrefsStore
 import io.github.d3tal.luxin.wish.ui.WishExporterScreen
 import io.github.d3tal.luxin.wish.ui.theme.LuxinTheme
 
 class MainActivity : ComponentActivity() {
 
     private var isModuleMode by mutableStateOf(false)
+    private var autoCaptureRequested by mutableStateOf(false)
+    private var launchToken by mutableIntStateOf(0)
     private var resolvedDarkTheme by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,10 +36,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         updateLaunchMode(intent)
+        launchToken++
         AdbSessionRepository.setPaired(LuxinAdbConnectionManager.isPaired(this))
+        val prefs = ModulePrefsStore.refresh(this)
         DiagnosticLogStore.log(
             "Init",
-            "moduleMode=$isModuleMode caller=${callingPackage ?: "standalone"} " +
+            "moduleMode=$isModuleMode autoCapture=$autoCaptureRequested " +
+                "readLogs=${prefs.hasReadLogsPermission} noAdbEnabled=${prefs.readWithoutAdbEnabled} " +
+                "caller=${callingPackage ?: "standalone"} " +
                 "android=${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) " +
                 "device=${Build.MANUFACTURER} ${Build.MODEL}"
         )
@@ -53,6 +61,8 @@ class MainActivity : ComponentActivity() {
             LuxinTheme(darkTheme = darkTheme) {
                 WishExporterScreen(
                     isModuleMode = isModuleMode,
+                    autoCaptureRequested = autoCaptureRequested,
+                    launchToken = launchToken,
                     onCancel = {
                         AdbForegroundService.stop(this)
                         setResult(RESULT_CANCELED)
@@ -72,11 +82,13 @@ class MainActivity : ComponentActivity() {
         // Preserve module mode if returning from a foreground service notification tap
         if (LuxinWishContract.isLuxinAction(intent.action) || callingActivity != null) {
             updateLaunchMode(intent)
+            launchToken++
         }
     }
 
     private fun updateLaunchMode(launchIntent: Intent?) {
         isModuleMode = callingActivity != null || LuxinWishContract.isLuxinAction(launchIntent?.action)
+        autoCaptureRequested = launchIntent?.getBooleanExtra(LuxinWishContract.EXTRA_AUTO_CAPTURE, false) == true
         val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         resolvedDarkTheme = if (launchIntent?.hasExtra(LuxinWishContract.EXTRA_DARK_THEME) == true) {
